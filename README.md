@@ -26,7 +26,7 @@ Context and rate-limit data only appear inside a Claude Code session.
 
 ## Requirements
 
-- Linux (reads `/proc/meminfo` and `/sys/class/thermal`)
+- Linux (reads `/proc/meminfo`, `/sys/class/thermal` and `/sys/class/hwmon`)
 - `bash`, `jq`, `awk`, `git`
 
 ## Installation
