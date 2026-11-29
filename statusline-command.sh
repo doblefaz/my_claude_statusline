@@ -124,11 +124,26 @@ ram=$(awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2}
   END { if (t > 0) { u = t - a; printf "%.0f%% (%.1fG/%.1fG)", u * 100 / t, u / 1048576, t / 1048576 } }' /proc/meminfo 2>/dev/null)
 [ -n "$ram" ] && sys+=("$(printf '%s%s%s' "$GREEN" "$ram" "$R")")
 
-# CPU package temperature (x86_pkg_temp); if missing, the first available zone
+# CPU temperature, in order of preference:
+#   1. thermal zone x86_pkg_temp (Intel)
+#   2. hwmon CPU driver: k10temp/zenpower (AMD: Tdie, else Tctl), coretemp (Intel: Package id 0)
+#   3. first thermal zone
 temp=""
 for z in /sys/class/thermal/thermal_zone*; do
   [ "$(cat "$z/type" 2>/dev/null)" = "x86_pkg_temp" ] && { temp=$(cat "$z/temp" 2>/dev/null); break; }
 done
+if [ -z "$temp" ]; then
+  for h in /sys/class/hwmon/hwmon*; do
+    case "$(cat "$h/name" 2>/dev/null)" in k10temp|zenpower|coretemp) ;; *) continue ;; esac
+    for want in Tdie Tctl "Package id 0"; do
+      for l in "$h"/temp*_label; do
+        [ "$(cat "$l" 2>/dev/null)" = "$want" ] && { temp=$(cat "${l%_label}_input" 2>/dev/null); break 3; }
+      done
+    done
+    temp=$(cat "$h/temp1_input" 2>/dev/null)
+    [ -n "$temp" ] && break
+  done
+fi
 [ -z "$temp" ] && temp=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)
 if [[ "$temp" =~ ^[0-9]+$ ]]; then
   temp=$((temp / 1000))
